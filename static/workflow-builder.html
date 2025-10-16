@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent Orchestration Workflow Builder</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f5f5f5;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .header h1 {
+            font-size: 1.5rem;
+            font-weight: 600;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .btn {
+            padding: 0.5rem 1rem;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        .btn-primary {
+            background-color: #4CAF50;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background-color: #45a049;
+        }
+
+        .btn-secondary {
+            background-color: #2196F3;
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background-color: #1976D2;
+        }
+
+        .main-container {
+            display: flex;
+            height: calc(100vh - 80px);
+        }
+
+        .sidebar {
+            width: 300px;
+            background: white;
+            border-right: 1px solid #e0e0e0;
+            padding: 1rem;
+            overflow-y: auto;
+        }
+
+        .sidebar h3 {
+            margin-bottom: 1rem;
+            color: #333;
+            font-size: 1.1rem;
+        }
+
+        .node-palette {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .node-type {
+            padding: 0.75rem;
+            background: #f8f9fa;
+            border: 2px solid #e9ecef;
+            border-radius: 8px;
+            cursor: grab;
+            text-align: center;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+        }
+
+        .node-type:hover {
+            background: #e9ecef;
+            border-color: #667eea;
+        }
+
+        .node-type:active {
+            cursor: grabbing;
+        }
+
+        .node-type.start { border-color: #4CAF50; }
+        .node-type.end { border-color: #f44336; }
+        .node-type.agent { border-color: #2196F3; }
+        .node-type.human_approval { border-color: #FF9800; }
+        .node-type.condition { border-color: #9C27B0; }
+        .node-type.loop { border-color: #00BCD4; }
+        .node-type.parallel { border-color: #795548; }
+
+        .workflow-canvas {
+            flex: 1;
+            background: #fafafa;
+            position: relative;
+            overflow: auto;
+        }
+
+        .canvas-grid {
+            background-image: 
+                linear-gradient(rgba(0,0,0,0.1) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0,0,0,0.1) 1px, transparent 1px);
+            background-size: 20px 20px;
+            width: 2000px;
+            height: 2000px;
+            position: relative;
+        }
+
+        .workflow-node {
+            position: absolute;
+            min-width: 120px;
+            min-height: 60px;
+            background: white;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            padding: 0.5rem;
+            cursor: move;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            transition: all 0.2s;
+        }
+
+        .workflow-node:hover {
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+
+        .workflow-node.selected {
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.2);
+        }
+
+        .workflow-node.start { border-color: #4CAF50; }
+        .workflow-node.end { border-color: #f44336; }
+        .workflow-node.agent { border-color: #2196F3; }
+        .workflow-node.human_approval { border-color: #FF9800; }
+        .workflow-node.condition { border-color: #9C27B0; }
+        .workflow-node.loop { border-color: #00BCD4; }
+        .workflow-node.parallel { border-color: #795548; }
+
+        .node-header {
+            font-weight: 600;
+            font-size: 0.9rem;
+            margin-bottom: 0.25rem;
+        }
+
+        .node-type-label {
+            font-size: 0.8rem;
+            color: #666;
+            text-transform: uppercase;
+        }
+
+        .connection-line {
+            position: absolute;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .connection-line svg {
+            width: 100%;
+            height: 100%;
+        }
+
+        .properties-panel {
+            width: 300px;
+            background: white;
+            border-left: 1px solid #e0e0e0;
+            padding: 1rem;
+            overflow-y: auto;
+        }
+
+        .properties-panel h3 {
+            margin-bottom: 1rem;
+            color: #333;
+        }
+
+        .form-group {
+            margin-bottom: 1rem;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 500;
+            color: #555;
+        }
+
+        .form-group input,
+        .form-group textarea,
+        .form-group select {
+            width: 100%;
+            padding: 0.5rem;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 0.9rem;
+        }
+
+        .form-group textarea {
+            resize: vertical;
+            min-height: 80px;
+        }
+
+        .templates-section {
+            margin-top: 2rem;
+        }
+
+        .template-item {
+            padding: 0.75rem;
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 6px;
+            margin-bottom: 0.5rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .template-item:hover {
+            background: #e9ecef;
+            border-color: #667eea;
+        }
+
+        .template-name {
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+
+        .template-description {
+            font-size: 0.8rem;
+            color: #666;
+        }
+
+        .status-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: #333;
+            color: white;
+            padding: 0.5rem 1rem;
+            font-size: 0.9rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+        }
+
+        .modal-content {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 2rem;
+            border-radius: 8px;
+            min-width: 400px;
+            max-width: 600px;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .close {
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: #999;
+        }
+
+        .close:hover {
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🤖 Agent Orchestration Workflow Builder</h1>
+        <div class="header-actions">
+            <button class="btn btn-secondary" onclick="loadTemplates()">📋 Templates</button>
+            <button class="btn btn-secondary" onclick="saveWorkflow()">💾 Save</button>
+            <button class="btn btn-primary" onclick="executeWorkflow()">🚀 Execute</button>
+        </div>
+    </div>
+
+    <div class="main-container">
+        <div class="sidebar">
+            <h3>Node Palette</h3>
+            <div class="node-palette">
+                <div class="node-type start" draggable="true" data-type="start">🚀 Start</div>
+                <div class="node-type end" draggable="true" data-type="end">🏁 End</div>
+                <div class="node-type agent" draggable="true" data-type="agent">🤖 Agent</div>
+                <div class="node-type human_approval" draggable="true" data-type="human_approval">👤 Approval</div>
+                <div class="node-type condition" draggable="true" data-type="condition">🔀 Condition</div>
+                <div class="node-type loop" draggable="true" data-type="loop">🔄 Loop</div>
+                <div class="node-type parallel" draggable="true" data-type="parallel">⚡ Parallel</div>
+                <div class="node-type delay" draggable="true" data-type="delay">⏱️ Delay</div>
+            </div>
+
+            <div class="templates-section">
+                <h3>Workflow Templates</h3>
+                <div id="templates-list">
+                    <!-- Templates will be loaded here -->
+                </div>
+            </div>
+        </div>
+
+        <div class="workflow-canvas" id="canvas">
+            <div class="canvas-grid" id="grid">
+                <!-- Workflow nodes will be added here -->
+            </div>
+        </div>
+
+        <div class="properties-panel">
+            <h3>Properties</h3>
+            <div id="properties-content">
+                <p>Select a node to edit its properties</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="status-bar">
+        <span id="status">Ready</span>
+        <span id="node-count">Nodes: 0</span>
+    </div>
+
+    <!-- Modal for workflow creation -->
+    <div id="workflow-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Create Workflow</h3>
+                <span class="close" onclick="closeModal()">&times;</span>
+            </div>
+            <div class="form-group">
+                <label for="workflow-name">Workflow Name</label>
+                <input type="text" id="workflow-name" placeholder="Enter workflow name">
+            </div>
+            <div class="form-group">
+                <label for="workflow-description">Description</label>
+                <textarea id="workflow-description" placeholder="Enter workflow description"></textarea>
+            </div>
+            <div class="form-group">
+                <label for="workflow-timeout">Timeout (minutes)</label>
+                <input type="number" id="workflow-timeout" value="60" min="1">
+            </div>
+            <button class="btn btn-primary" onclick="createWorkflow()">Create Workflow</button>
+        </div>
+    </div>
+
+    <script>
+        class WorkflowBuilder {
+            constructor() {
+                this.nodes = [];
+                this.edges = [];
+                this.selectedNode = null;
+                this.nextNodeId = 1;
+                this.isDragging = false;
+                this.dragOffset = { x: 0, y: 0 };
+                this.connectionMode = false;
+                this.connectionStart = null;
+                
+                this.initializeEventListeners();
+                this.loadTemplates();
+            }
+
+            initializeEventListeners() {
+                const canvas = document.getElementById('canvas');
+                const grid = document.getElementById('grid');
+
+                // Node palette drag events
+                document.querySelectorAll('.node-type').forEach(nodeType => {
+                    nodeType.addEventListener('dragstart', (e) => {
+                        e.dataTransfer.setData('text/plain', nodeType.dataset.type);
+                    });
+                });
+
+                // Canvas drop events
+                grid.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                });
+
+                grid.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    const nodeType = e.dataTransfer.getData('text/plain');
+                    const rect = grid.getBoundingClientRect();
+                    const x = e.clientX - rect.left;
+                    const y = e.clientY - rect.top;
+                    this.addNode(nodeType, x, y);
+                });
+
+                // Canvas click events
+                grid.addEventListener('click', (e) => {
+                    if (e.target === grid) {
+                        this.deselectAll();
+                    }
+                });
+
+                // Keyboard shortcuts
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === 'Delete' && this.selectedNode) {
+                        this.deleteNode(this.selectedNode);
+                    }
+                });
+            }
+
+            addNode(type, x, y) {
+                const nodeId = `node_${this.nextNodeId++}`;
+                const node = {
+                    id: nodeId,
+                    type: type,
+                    name: this.getDefaultNodeName(type),
+                    x: x,
+                    y: y,
+                    configuration: this.getDefaultConfiguration(type)
+                };
+
+                this.nodes.push(node);
+                this.renderNode(node);
+                this.updateStatus(`Added ${type} node`);
+                this.updateNodeCount();
+            }
+
+            getDefaultNodeName(type) {
+                const names = {
+                    start: 'Start',
+                    end: 'End',
+                    agent: 'Agent Node',
+                    human_approval: 'Human Approval',
+                    condition: 'Condition',
+                    loop: 'Loop',
+                    parallel: 'Parallel',
+                    delay: 'Delay'
+                };
+                return names[type] || 'Node';
+            }
+
+            getDefaultConfiguration(type) {
+                const configs = {
+                    start: {},
+                    end: {},
+                    agent: { agent_name: '', description: '' },
+                    human_approval: { title: 'Approval Required', description: 'Please review and approve' },
+                    condition: { condition: '${value} > 0' },
+                    loop: { max_iterations: 10, condition: '${iteration} < ${max}' },
+                    parallel: { branches: [] },
+                    delay: { delay_seconds: 1 }
+                };
+                return configs[type] || {};
+            }
+
+            renderNode(node) {
+                const grid = document.getElementById('grid');
+                const nodeElement = document.createElement('div');
+                nodeElement.className = `workflow-node ${node.type}`;
+                nodeElement.id = node.id;
+                nodeElement.style.left = `${node.x}px`;
+                nodeElement.style.top = `${node.y}px`;
+
+                nodeElement.innerHTML = `
+                    <div class="node-header">${node.name}</div>
+                    <div class="node-type-label">${node.type}</div>
+                `;
+
+                nodeElement.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.selectNode(node);
+                });
+
+                nodeElement.addEventListener('mousedown', (e) => {
+                    if (e.button === 0) { // Left click
+                        this.startDrag(node, e);
+                    }
+                });
+
+                grid.appendChild(nodeElement);
+            }
+
+            selectNode(node) {
+                this.deselectAll();
+                this.selectedNode = node;
+                document.getElementById(node.id).classList.add('selected');
+                this.showNodeProperties(node);
+            }
+
+            deselectAll() {
+                this.selectedNode = null;
+                document.querySelectorAll('.workflow-node').forEach(node => {
+                    node.classList.remove('selected');
+                });
+                this.hideNodeProperties();
+            }
+
+            showNodeProperties(node) {
+                const propertiesContent = document.getElementById('properties-content');
+                propertiesContent.innerHTML = `
+                    <div class="form-group">
+                        <label>Node Name</label>
+                        <input type="text" value="${node.name}" onchange="workflowBuilder.updateNodeName('${node.id}', this.value)">
+                    </div>
+                    <div class="form-group">
+                        <label>Node Type</label>
+                        <input type="text" value="${node.type}" disabled>
+                    </div>
+                    ${this.getNodeSpecificProperties(node)}
+                `;
+            }
+
+            getNodeSpecificProperties(node) {
+                switch (node.type) {
+                    case 'agent':
+                        return `
+                            <div class="form-group">
+                                <label>Agent Name</label>
+                                <input type="text" value="${node.configuration.agent_name || ''}" 
+                                       onchange="workflowBuilder.updateNodeConfig('${node.id}', 'agent_name', this.value)">
+                            </div>
+                            <div class="form-group">
+                                <label>Description</label>
+                                <textarea onchange="workflowBuilder.updateNodeConfig('${node.id}', 'description', this.value)">${node.configuration.description || ''}</textarea>
+                            </div>
+                        `;
+                    case 'human_approval':
+                        return `
+                            <div class="form-group">
+                                <label>Title</label>
+                                <input type="text" value="${node.configuration.title || ''}" 
+                                       onchange="workflowBuilder.updateNodeConfig('${node.id}', 'title', this.value)">
+                            </div>
+                            <div class="form-group">
+                                <label>Description</label>
+                                <textarea onchange="workflowBuilder.updateNodeConfig('${node.id}', 'description', this.value)">${node.configuration.description || ''}</textarea>
+                            </div>
+                        `;
+                    case 'condition':
+                        return `
+                            <div class="form-group">
+                                <label>Condition</label>
+                                <input type="text" value="${node.configuration.condition || ''}" 
+                                       onchange="workflowBuilder.updateNodeConfig('${node.id}', 'condition', this.value)">
+                            </div>
+                        `;
+                    case 'loop':
+                        return `
+                            <div class="form-group">
+                                <label>Max Iterations</label>
+                                <input type="number" value="${node.configuration.max_iterations || 10}" 
+                                       onchange="workflowBuilder.updateNodeConfig('${node.id}', 'max_iterations', parseInt(this.value))">
+                            </div>
+                            <div class="form-group">
+                                <label>Condition</label>
+                                <input type="text" value="${node.configuration.condition || ''}" 
+                                       onchange="workflowBuilder.updateNodeConfig('${node.id}', 'condition', this.value)">
+                            </div>
+                        `;
+                    case 'delay':
+                        return `
+                            <div class="form-group">
+                                <label>Delay (seconds)</label>
+                                <input type="number" value="${node.configuration.delay_seconds || 1}" 
+                                       onchange="workflowBuilder.updateNodeConfig('${node.id}', 'delay_seconds', parseInt(this.value))">
+                            </div>
+                        `;
+                    default:
+                        return '';
+                }
+            }
+
+            hideNodeProperties() {
+                const propertiesContent = document.getElementById('properties-content');
+                propertiesContent.innerHTML = '<p>Select a node to edit its properties</p>';
+            }
+
+            updateNodeName(nodeId, name) {
+                const node = this.nodes.find(n => n.id === nodeId);
+                if (node) {
+                    node.name = name;
+                    const nodeElement = document.getElementById(nodeId);
+                    nodeElement.querySelector('.node-header').textContent = name;
+                }
+            }
+
+            updateNodeConfig(nodeId, key, value) {
+                const node = this.nodes.find(n => n.id === nodeId);
+                if (node) {
+                    node.configuration[key] = value;
+                }
+            }
+
+            startDrag(node, e) {
+                this.isDragging = true;
+                this.selectedNode = node;
+                const rect = document.getElementById(node.id).getBoundingClientRect();
+                this.dragOffset = {
+                    x: e.clientX - rect.left,
+                    y: e.clientY - rect.top
+                };
+
+                document.addEventListener('mousemove', this.handleDrag.bind(this));
+                document.addEventListener('mouseup', this.stopDrag.bind(this));
+            }
+
+            handleDrag(e) {
+                if (!this.isDragging || !this.selectedNode) return;
+
+                const grid = document.getElementById('grid');
+                const rect = grid.getBoundingClientRect();
+                const x = e.clientX - rect.left - this.dragOffset.x;
+                const y = e.clientY - rect.top - this.dragOffset.y;
+
+                this.selectedNode.x = Math.max(0, x);
+                this.selectedNode.y = Math.max(0, y);
+
+                const nodeElement = document.getElementById(this.selectedNode.id);
+                nodeElement.style.left = `${this.selectedNode.x}px`;
+                nodeElement.style.top = `${this.selectedNode.y}px`;
+            }
+
+            stopDrag() {
+                this.isDragging = false;
+                document.removeEventListener('mousemove', this.handleDrag.bind(this));
+                document.removeEventListener('mouseup', this.stopDrag.bind(this));
+            }
+
+            deleteNode(node) {
+                this.nodes = this.nodes.filter(n => n.id !== node.id);
+                document.getElementById(node.id).remove();
+                this.edges = this.edges.filter(e => e.source !== node.id && e.target !== node.id);
+                this.deselectAll();
+                this.updateNodeCount();
+                this.updateStatus(`Deleted ${node.type} node`);
+            }
+
+            updateStatus(message) {
+                document.getElementById('status').textContent = message;
+            }
+
+            updateNodeCount() {
+                document.getElementById('node-count').textContent = `Nodes: ${this.nodes.length}`;
+            }
+
+            async loadTemplates() {
+                try {
+                    const response = await fetch('/api/orchestration/templates');
+                    const templates = await response.json();
+                    
+                    const templatesList = document.getElementById('templates-list');
+                    templatesList.innerHTML = '';
+                    
+                    templates.forEach(template => {
+                        const templateElement = document.createElement('div');
+                        templateElement.className = 'template-item';
+                        templateElement.innerHTML = `
+                            <div class="template-name">${template.name}</div>
+                            <div class="template-description">${template.description}</div>
+                        `;
+                        templateElement.addEventListener('click', () => {
+                            this.loadTemplate(template);
+                        });
+                        templatesList.appendChild(templateElement);
+                    });
+                } catch (error) {
+                    console.error('Failed to load templates:', error);
+                }
+            }
+
+            loadTemplate(template) {
+                // Clear existing nodes
+                this.nodes = [];
+                this.edges = [];
+                document.getElementById('grid').innerHTML = '';
+                this.nextNodeId = 1;
+
+                // Load template nodes
+                const templateData = template.template_data;
+                const nodeMap = {};
+
+                templateData.nodes.forEach((templateNode, index) => {
+                    const nodeId = `node_${this.nextNodeId++}`;
+                    const node = {
+                        id: nodeId,
+                        type: templateNode.type,
+                        name: templateNode.name,
+                        x: templateNode.position.x,
+                        y: templateNode.position.y,
+                        configuration: templateNode.configuration || {}
+                    };
+
+                    this.nodes.push(node);
+                    this.renderNode(node);
+                    nodeMap[templateNode.id] = nodeId;
+                });
+
+                // Load template edges
+                templateData.edges.forEach(edge => {
+                    const sourceId = nodeMap[edge.source];
+                    const targetId = nodeMap[edge.target];
+                    if (sourceId && targetId) {
+                        this.edges.push({
+                            source: sourceId,
+                            target: targetId,
+                            condition: edge.condition
+                        });
+                    }
+                });
+
+                this.updateNodeCount();
+                this.updateStatus(`Loaded template: ${template.name}`);
+            }
+
+            async saveWorkflow() {
+                if (this.nodes.length === 0) {
+                    alert('Please add some nodes to the workflow');
+                    return;
+                }
+
+                const modal = document.getElementById('workflow-modal');
+                modal.style.display = 'block';
+            }
+
+            async createWorkflow() {
+                const name = document.getElementById('workflow-name').value;
+                const description = document.getElementById('workflow-description').value;
+                const timeout = parseInt(document.getElementById('workflow-timeout').value);
+
+                if (!name) {
+                    alert('Please enter a workflow name');
+                    return;
+                }
+
+                try {
+                    // Create workflow
+                    const workflowResponse = await fetch('/api/workflows', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            name: name,
+                            description: description,
+                            timeout_minutes: timeout,
+                            context: {}
+                        })
+                    });
+
+                    const workflow = await workflowResponse.json();
+                    const workflowId = workflow.id;
+
+                    // Create nodes
+                    for (const node of this.nodes) {
+                        await fetch(`/api/orchestration/workflows/${workflowId}/nodes`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                workflow_id: workflowId,
+                                node_type: node.type,
+                                name: node.name,
+                                position_x: node.x,
+                                position_y: node.y,
+                                configuration: node.configuration
+                            })
+                        });
+                    }
+
+                    // Create edges
+                    for (const edge of this.edges) {
+                        const sourceNode = this.nodes.find(n => n.id === edge.source);
+                        const targetNode = this.nodes.find(n => n.id === edge.target);
+                        
+                        if (sourceNode && targetNode) {
+                            await fetch(`/api/orchestration/workflows/${workflowId}/edges`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    workflow_id: workflowId,
+                                    source_node_id: sourceNode.id,
+                                    target_node_id: targetNode.id,
+                                    condition: edge.condition
+                                })
+                            });
+                        }
+                    }
+
+                    this.closeModal();
+                    this.updateStatus(`Workflow '${name}' saved successfully`);
+                    alert(`Workflow '${name}' created successfully!`);
+
+                } catch (error) {
+                    console.error('Failed to save workflow:', error);
+                    alert('Failed to save workflow. Please try again.');
+                }
+            }
+
+            closeModal() {
+                document.getElementById('workflow-modal').style.display = 'none';
+                document.getElementById('workflow-name').value = '';
+                document.getElementById('workflow-description').value = '';
+                document.getElementById('workflow-timeout').value = '60';
+            }
+
+            async executeWorkflow() {
+                if (this.nodes.length === 0) {
+                    alert('Please create a workflow first');
+                    return;
+                }
+
+                // For demo purposes, we'll create a temporary workflow and execute it
+                try {
+                    await this.saveWorkflow();
+                    this.updateStatus('Workflow execution started');
+                } catch (error) {
+                    console.error('Failed to execute workflow:', error);
+                    alert('Failed to execute workflow. Please try again.');
+                }
+            }
+        }
+
+        // Global functions
+        function loadTemplates() {
+            workflowBuilder.loadTemplates();
+        }
+
+        function saveWorkflow() {
+            workflowBuilder.saveWorkflow();
+        }
+
+        function executeWorkflow() {
+            workflowBuilder.executeWorkflow();
+        }
+
+        function closeModal() {
+            workflowBuilder.closeModal();
+        }
+
+        function createWorkflow() {
+            workflowBuilder.createWorkflow();
+        }
+
+        // Initialize the workflow builder
+        const workflowBuilder = new WorkflowBuilder();
+    </script>
+</body>
+</html>
